@@ -1,0 +1,6 @@
+// Optional private server/PC worker. No external dependencies; Node 20+.
+'use strict';const fs=require('node:fs');const path=require('node:path');const a=require('./auto-core');
+if(process.env.BR_DATA_PERMISSION!=='yes'){console.error('元データの利用条件を確認後、BR_DATA_PERMISSION=yes を設定してください。');process.exit(2)}
+const file=path.resolve(process.env.BR_STORE||'private-data/store.json');let store=a.emptyStore();if(fs.existsSync(file)){store=JSON.parse(fs.readFileSync(file,'utf8'));if(store.schema!==4)throw Error('保存形式不正');}let busy=false;
+async function tick(){if(busy)return;busy=true;try{let date=a.jstDate(),res=await fetch(a.apiUrl(date),{signal:AbortSignal.timeout(25000),cache:'no-store'});if(!res.ok)throw Error('HTTP '+res.status);let json=await res.json(),now=new Date().toISOString();let day=a.decodeDay(json,now);a.merge(store,day,now);let f=a.forecast(store,new Date().toISOString());fs.mkdirSync(path.dirname(file),{recursive:true,mode:0o700});fs.writeFileSync(file+'.tmp',JSON.stringify(store),{mode:0o600});fs.renameSync(file+'.tmp',file);console.log(now,'snapshots',day.snapshots.length,'results',day.results.length,'forecasts',f.created,f.reason)}catch(e){console.error(new Date().toISOString(),'取得失敗:',e.message)}finally{busy=false}}
+tick();if(process.argv.includes('--watch'))setInterval(tick,600000);
